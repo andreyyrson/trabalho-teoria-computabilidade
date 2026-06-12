@@ -1,8 +1,32 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Simulador de Autômato de Pilha — Reconhecedor de Palíndromos sobre {a, b}"""
+"""Simulador de Autômato de Pilha (AP) — Reconhecedor de palíndromos sobre {a, b}.
 
+Aceitação por estado final. A simulação é feita por BFS sobre configurações
+(estado, posição na entrada, pilha), explorando o não determinismo do AP.
+
+Papel de cada estado (todos são alcançáveis e necessários):
+    q0  início — dispara a fase de empilhamento e trata a cadeia vazia.
+    q1  empilhamento — lê a primeira metade e empilha cada símbolo.
+    q2  hub de adivinhação não-determinística do ponto médio.
+    q3  ramo de comprimento PAR — entra no casamento sem consumir símbolo central.
+    q4  ramo de comprimento ÍMPAR com símbolo central 'a' (consome 1 símbolo).
+    q5  ramo de comprimento ÍMPAR com símbolo central 'b' (consome 1 símbolo).
+    q6  casamento — desempilha comparando com a segunda metade.
+    q7  verificação de fundo — confirma que a pilha foi esvaziada (topo = Z0).
+    q8  ACEITAÇÃO (estado final).
+    q9  REJEIÇÃO (estado poço) — destino explícito de incompatibilidade de casamento.
+"""
+
+import sys
 from collections import deque
+
+# Garante saída UTF-8 mesmo em terminais Windows (cp1252), evitando
+# UnicodeEncodeError ao imprimir os símbolos → e ✓ do rastreamento.
+try:
+    sys.stdout.reconfigure(encoding='utf-8')
+except Exception:
+    pass
 
 
 class PDA:
@@ -12,71 +36,64 @@ class PDA:
         self.gamma = {'a', 'b', 'Z0'}
         self.q0 = 'q0'
         self.z0 = 'Z0'
-        self.accept_states = {'q9'}
+        self.accept_states = {'q8'}
+        self.reject_state = 'q9'
 
+        # δ: (estado, símbolo, topo_pilha) → [(novo_estado, ação)]
+        # ação ∈ {('push', x), ('pop', None), ('nop', None)}; símbolo '' = ε.
         self.delta = {
-            # FASE 1 — q0: empilha símbolos
-            ('q0', 'a', 'Z0'): [('q0', ('push', 'a'))],
-            ('q0', 'b', 'Z0'): [('q0', ('push', 'b'))],
-            ('q0', 'a', 'a'): [('q0', ('push', 'a'))],
-            ('q0', 'a', 'b'): [('q0', ('push', 'a'))],
-            ('q0', 'b', 'a'): [('q0', ('push', 'b'))],
-            ('q0', 'b', 'b'): [('q0', ('push', 'b'))],
+            # q0 — início: ε-transição para a fase de empilhamento.
+            ('q0', '', 'Z0'): [('q1', ('nop', None))],
+            ('q0', '', 'a'): [('q1', ('nop', None))],
+            ('q0', '', 'b'): [('q1', ('nop', None))],
 
-            # Não determinismo — adivinhar ponto médio (independente do topo)
-            ('q0', '', 'Z0'): [('q4', ('nop', None)), ('q1', ('nop', None)), ('q2', ('nop', None)), ('q3', ('nop', None)), ('q7', ('nop', None))],
-            ('q0', '', 'a'): [('q4', ('nop', None)), ('q1', ('nop', None)), ('q2', ('nop', None)), ('q3', ('nop', None)), ('q7', ('nop', None))],
-            ('q0', '', 'b'): [('q4', ('nop', None)), ('q1', ('nop', None)), ('q2', ('nop', None)), ('q3', ('nop', None)), ('q7', ('nop', None))],
+            # q1 — empilhamento da primeira metade.
+            ('q1', 'a', 'Z0'): [('q1', ('push', 'a'))],
+            ('q1', 'a', 'a'): [('q1', ('push', 'a'))],
+            ('q1', 'a', 'b'): [('q1', ('push', 'a'))],
+            ('q1', 'b', 'Z0'): [('q1', ('push', 'b'))],
+            ('q1', 'b', 'a'): [('q1', ('push', 'b'))],
+            ('q1', 'b', 'b'): [('q1', ('push', 'b'))],
+            # ε: a qualquer momento, adivinha que chegou ao ponto médio.
+            ('q1', '', 'Z0'): [('q2', ('nop', None))],
+            ('q1', '', 'a'): [('q2', ('nop', None))],
+            ('q1', '', 'b'): [('q2', ('nop', None))],
 
-            # q4 — aceitação direta (cadeia vazia ou pilha já vazia no meio)
-            ('q4', '', 'Z0'): [('q9', ('nop', None))],
+            # q2 — hub de adivinhação do meio (fonte do não determinismo).
+            ('q2', '', 'Z0'): [('q3', ('nop', None))],   # ramo PAR (ε)
+            ('q2', '', 'a'): [('q3', ('nop', None))],
+            ('q2', '', 'b'): [('q3', ('nop', None))],
+            ('q2', 'a', 'Z0'): [('q4', ('nop', None))],  # ramo ÍMPAR central 'a'
+            ('q2', 'a', 'a'): [('q4', ('nop', None))],
+            ('q2', 'a', 'b'): [('q4', ('nop', None))],
+            ('q2', 'b', 'Z0'): [('q5', ('nop', None))],  # ramo ÍMPAR central 'b'
+            ('q2', 'b', 'a'): [('q5', ('nop', None))],
+            ('q2', 'b', 'b'): [('q5', ('nop', None))],
 
-            # FASE 2 — q1: desempilha comparando
-            ('q1', 'a', 'a'): [('q1', ('pop', None))],
-            ('q1', 'b', 'b'): [('q1', ('pop', None))],
-            ('q1', '', 'Z0'): [('q9', ('nop', None))],
+            # q3/q4/q5 — entram no casamento (q6).
+            ('q3', '', 'Z0'): [('q6', ('nop', None))],
+            ('q3', '', 'a'): [('q6', ('nop', None))],
+            ('q3', '', 'b'): [('q6', ('nop', None))],
+            ('q4', '', 'Z0'): [('q6', ('nop', None))],
+            ('q4', '', 'a'): [('q6', ('nop', None))],
+            ('q4', '', 'b'): [('q6', ('nop', None))],
+            ('q5', '', 'Z0'): [('q6', ('nop', None))],
+            ('q5', '', 'a'): [('q6', ('nop', None))],
+            ('q5', '', 'b'): [('q6', ('nop', None))],
 
-            # Erro de casamento → q5 (varredura até o fim)
-            ('q1', 'a', 'b'): [('q5', ('nop', None))],
-            ('q1', 'b', 'a'): [('q5', ('nop', None))],
-            ('q1', 'a', 'Z0'): [('q5', ('nop', None))],
-            ('q1', 'b', 'Z0'): [('q5', ('nop', None))],
+            # q6 — casamento: desempilha quando o símbolo lido casa com o topo.
+            ('q6', 'a', 'a'): [('q6', ('pop', None))],
+            ('q6', 'b', 'b'): [('q6', ('pop', None))],
+            # incompatibilidade → estado poço de rejeição.
+            ('q6', 'a', 'b'): [('q9', ('nop', None))],
+            ('q6', 'b', 'a'): [('q9', ('nop', None))],
+            ('q6', 'a', 'Z0'): [('q9', ('nop', None))],
+            ('q6', 'b', 'Z0'): [('q9', ('nop', None))],
+            # pilha esvaziada → verificação de fundo.
+            ('q6', '', 'Z0'): [('q7', ('nop', None))],
 
-            # q2 — consome meio ímpar 'a', depois desempilha casando em q1
-            ('q2', 'a', 'Z0'): [('q1', ('nop', None))],
-            ('q2', 'a', 'a'): [('q1', ('nop', None))],
-            ('q2', 'a', 'b'): [('q1', ('nop', None))],
-
-            # q3 — consome meio ímpar 'b', depois desempilha casando em q1
-            ('q3', 'b', 'Z0'): [('q1', ('nop', None))],
-            ('q3', 'b', 'a'): [('q1', ('nop', None))],
-            ('q3', 'b', 'b'): [('q1', ('nop', None))],
-
-            # q5/q6 — varredura pós-erro
-            ('q5', 'a', 'Z0'): [('q6', ('nop', None))],
-            ('q5', 'b', 'Z0'): [('q6', ('nop', None))],
-            ('q5', 'a', 'a'): [('q6', ('nop', None))],
-            ('q5', 'a', 'b'): [('q6', ('nop', None))],
-            ('q5', 'b', 'a'): [('q6', ('nop', None))],
-            ('q5', 'b', 'b'): [('q6', ('nop', None))],
-
-            ('q6', 'a', 'Z0'): [('q6', ('nop', None))],
-            ('q6', 'b', 'Z0'): [('q6', ('nop', None))],
-            ('q6', 'a', 'a'): [('q6', ('nop', None))],
-            ('q6', 'a', 'b'): [('q6', ('nop', None))],
-            ('q6', 'b', 'a'): [('q6', ('nop', None))],
-            ('q6', 'b', 'b'): [('q6', ('nop', None))],
-            ('q6', '', 'Z0'): [('q8', ('nop', None))],
-            ('q6', '', 'a'): [('q8', ('nop', None))],
-            ('q6', '', 'b'): [('q8', ('nop', None))],
-
-            # q7 — estado auxiliar de não determinismo
-            ('q7', 'a', 'Z0'): [('q0', ('push', 'a'))],
-            ('q7', 'b', 'Z0'): [('q0', ('push', 'b'))],
-            ('q7', 'a', 'a'): [('q0', ('push', 'a'))],
-            ('q7', 'a', 'b'): [('q0', ('push', 'a'))],
-            ('q7', 'b', 'a'): [('q0', ('push', 'b'))],
-            ('q7', 'b', 'b'): [('q0', ('push', 'b'))],
+            # q7 — verificação de fundo: pilha vazia → aceita.
+            ('q7', '', 'Z0'): [('q8', ('nop', None))],
         }
 
     def get_transitions(self, state, symbol, stack_top):
@@ -93,7 +110,6 @@ class PDA:
         fila.append((self.q0, 0, [self.z0], []))
         visitados = set()
 
-        passo = 0
         aceitante = None
 
         while fila:
@@ -108,12 +124,13 @@ class PDA:
                 aceitante = passos
                 break
 
+            if estado == self.reject_state:
+                continue
+
             simbolo = entrada[pos] if pos < n else ''
             topo = pilha[-1] if pilha else self.z0
 
-            # Transições com o símbolo lido
-            trans_simbolo = self.get_transitions(estado, simbolo, topo)
-            # ε-transições (não determinismo: pode adivinhar meio a qualquer momento)
+            trans_simbolo = self.get_transitions(estado, simbolo, topo) if pos < n else []
             trans_epsilon = self.get_transitions(estado, '', topo)
 
             def processa(trans_list, consome):
@@ -139,8 +156,7 @@ class PDA:
             processa(trans_simbolo, True)
             processa(trans_epsilon, False)
 
-        # Imprime rastreamento do caminho aceitante (últimos passos) ou rejeição
-        if aceitante:
+        if aceitante is not None:
             print("Rastreamento do caminho aceitante:")
             for i, (est, sym, topo, op, novo_est, pilha) in enumerate(aceitante, 1):
                 pilha_str = '[' + ', '.join(pilha) + ']' if pilha else '[]'

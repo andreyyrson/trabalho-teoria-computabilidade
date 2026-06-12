@@ -1,43 +1,53 @@
 # Simuladores de Computabilidade — AV2
 
-**Disciplina:** Teoria da Computabilidade  
-**Curso:** Ciência da Computação — CC5NA  
-**Instituição:** CESUPA  
+**Disciplina:** Teoria da Computabilidade — Máquinas Universais, Turing e λ-Cálculo
+**Turma:** CC5NA — Ciência da Computação
+**Instituição:** CESUPA — Escola de Negócios, Tecnologia e Inovação
+**Professor:** Daniel Leal Souza — Semestre: 01/2026
+
+### Integrantes da equipe
+
+- Felipe Brazão
+- Felipe Liborio
+- Gabriel Coelho
+- Andrey de Matos
+
+Equipe de 4 integrantes → 2 máquinas/modelos distintos, conforme exigido pela lauda.
+
+### Máquinas/modelos escolhidos (Seção 3 da lauda)
+
+- **Opção 9 — Autômato de Pilha (AP):** reconhecedor de palíndromos sobre `{a, b}`.
+- **Opção 4 — Máquina de Turing Não Determinística (MTND):** reconhecedor de strings que contêm a subcadeia `aba` sobre `{a, b}`.
+
+Os dois resolvem **problemas computacionais distintos**: o AP verifica uma
+**propriedade global** (simetria da cadeia inteira); a MTND verifica uma
+**propriedade local** (existência de um padrão). Não são variações do mesmo
+problema com troca de notação.
 
 ---
 
 ## Problemática
 
-Este projeto implementa dois modelos computacionais exigidos pela AV2 da disciplina Teoria da Computabilidade:
+Este projeto implementa dois modelos computacionais exigidos pela AV2, simulando
+o **formalismo de forma explícita** — estados, transições e estruturas de dados
+(pilha para o AP, fita para a MTND) — **sem** usar funções prontas do Python que
+resolvam o problema diretamente (como `'aba' in w` ou `w == w[::-1]`).
 
-1. **Autômato de Pilha (AP)** — reconhecedor de palíndromos sobre o alfabeto `{a, b}`.
-2. **Máquina de Turing Não Determinística (MTND)** — reconhecedor de strings que contêm a subcadeia `'aba'`.
+### Por que cada modelo (justificativa de modelagem)
 
-Ambos os problemas exigem simulação formal com estados, transições e estruturas de dados explícitas (pilha para o AP, fita para a MTND), sem uso de funções prontas do Python que resolvam o problema diretamente (como `str.find()`, `'aba' in w` ou `w == w[::-1]`).
+**AP para palíndromos.** Um palíndromo é uma cadeia igual à sua leitura inversa
+(`w = wᴿ`). Autômatos Finitos **não** reconhecem essa linguagem — não têm memória
+para guardar a primeira metade. O AP usa a **pilha** como memória auxiliar:
+empilha a primeira metade e, após adivinhar o ponto médio via **não determinismo**,
+desempilha comparando com a segunda metade. O não determinismo é essencial porque
+o AP não pode contar o tamanho da entrada para localizar o meio.
 
----
-
-## Por que esses modelos foram escolhidos
-
-### AP para palíndromos (Opção 9)
-
-Um palíndromo é uma string que coincide com sua leitura inversa (`w = w^R`). Exemplos: `'aba'`, `'abba'`, `'aabaa'`. A cadeia vazia `ε` também é palíndromo.
-
-Um **Autômato de Pilha** é o modelo mínimo capaz de reconhecer palíndromos porque:
-
-- **Autômatos Finitos (AF)** não conseguem: eles não têm memória para "lembrar" a primeira metade da string.
-- O AP usa a **pilha** como memória auxiliar: empilha os símbolos da primeira metade e, após adivinhar o ponto médio (via **não determinismo**), desempilha comparando com a segunda metade.
-- O **não determinismo** é essencial porque o AP não pode contar o tamanho da entrada para saber onde está o meio.
-
-### MTND para subcadeia `'aba'` (Opção 4)
-
-O problema consiste em verificar se uma string sobre `{a, b}` contém a subcadeia `'aba'`.
-
-Uma **Máquina de Turing Não Determinística** é adequada porque:
-
-- O **não determinismo** é natural: em qualquer posição da fita, a máquina pode tentar iniciar o casamento com `'aba'` enquanto simultaneamente continua a varredura. Se um ramo encontrar o padrão, a máquina aceita.
-- Uma MT determinística precisaria de backtracking explícito, tornando a máquina mais complexa.
-- O problema verifica uma **propriedade local** (existência de padrão), distinta do palíndromo que verifica uma **propriedade global** (simetria da string inteira).
+**MTND para subcadeia `aba`.** Em cada `a` lido, a máquina **ramifica**: ou continua
+varrendo, ou aposta que ali começa uma ocorrência de `aba`. Se algum ramo confirmar
+o padrão, a máquina aceita. Além de detectar, a MTND **escreve na fita** (marca o
+padrão com `X Y Z`) e usa **movimento bidirecional** da cabeça para retornar e
+confirmar — capacidades que um AF ou AP não possuem, justificando o uso de uma
+Máquina de Turing.
 
 ---
 
@@ -45,69 +55,78 @@ Uma **Máquina de Turing Não Determinística** é adequada porque:
 
 ### `implementacoes/ap_palindromo.py` — Autômato de Pilha
 
-Implementa a classe `PDA` que simula um AP formal com aceitação por estado final.
+Classe `PDA`, aceitação por **estado final**, simulação por **BFS sobre
+configurações** `(estado, posição, pilha)`.
 
-| Componente | Descrição |
+Formalização: `AP = (Q, Σ, Γ, δ, q0, Z0, F)`
+
+| Componente | Valor |
 |---|---|
-| `states` | Conjunto de 10 estados (`q0` … `q9`) |
-| `sigma` | Alfabeto de entrada: `{a, b}` |
-| `gamma` | Alfabeto da pilha: `{a, b, Z0}` |
-| `delta` | Dicionário de transições: `(estado, símbolo, topo_pilha) → [(novo_estado, ação)]` |
-| `q0` | Estado inicial |
-| `z0` | Símbolo de fundo de pilha |
-| `accept_states` | Estados de aceitação (`{q9}`) |
+| `Q` | `{q0, …, q9}` (10 estados) |
+| `Σ` | `{a, b}` |
+| `Γ` | `{a, b, Z0}` |
+| `q0` | estado inicial |
+| `Z0` | símbolo de fundo de pilha |
+| `F` | `{q8}` (aceitação) |
 
-**Métodos principais:**
+**Papel de cada estado** (todos alcançáveis e necessários — sem estados de enchimento):
 
-- **`__init__()`** — Define os conjuntos formais e o dicionário `delta` com transições explícitas organizadas em fases: empilhamento (`q0`), não determinismo de adivinhação do meio (`q0 → q1/q2/q3/q4`), consumo do meio ímpar (`q2/q3`), desempilhamento com casamento (`q1`), varredura pós-erro (`q5/q6 → q8`) e aceitação (`q9`).
+| Estado | Papel |
+|---|---|
+| `q0` | início — dispara o empilhamento e trata a cadeia vazia |
+| `q1` | empilhamento da primeira metade |
+| `q2` | hub de adivinhação não-determinística do ponto médio |
+| `q3` | ramo de comprimento **par** (sem símbolo central) |
+| `q4` | ramo **ímpar** com símbolo central `a` |
+| `q5` | ramo **ímpar** com símbolo central `b` |
+| `q6` | casamento — desempilha comparando com a segunda metade |
+| `q7` | verificação de fundo (pilha esvaziada, topo `Z0`) |
+| `q8` | **aceitação** |
+| `q9` | **rejeição** (estado poço — destino de incompatibilidade) |
 
-- **`get_transitions(state, symbol, stack_top)`** — Consulta `delta` e retorna a lista de transições possíveis para a tripla `(estado, símbolo_lido, topo_pilha)`.
-
-- **`run(entrada)`** — Executa a simulação via **BFS sobre configurações**. Cada configuração é `(estado, posição_na_entrada, pilha, passos)`. A função:
-  1. Inicializa a fila com `(q0, 0, [Z0], [])`.
-  2. Desenfileira, verifica aceitação (`estado ∈ F` e `posição == len(entrada)`), consulta transições com símbolo e ε-transições.
-  3. Para cada transição, clona a pilha, aplica `push`/`pop`/`nop`, registra o passo e enfileira a nova configuração.
-  4. Se encontrar aceitação, imprime o rastreamento passo a passo e retorna `True`; senão, retorna `False`.
-
-- **`processa(trans_list, consome)`** — Função interna de `run()` que itera sobre transições, clona a pilha, aplica a operação e enfileira. O parâmetro `consome` indica se a posição na entrada avança (`True` para transições com símbolo, `False` para ε).
-
-- **Bloco `if __name__ == '__main__':`** — Executa 6 casos de teste obrigatórios com `assert`: `('aba', True)`, `('abba', True)`, `('aabaa', True)`, `('ab', False)`, `('abb', False)`, `('', True)`.
+**Testes (`assert`):** `aba`→aceita, `abba`→aceita, `aabaa`→aceita, `ab`→rejeita,
+`abb`→rejeita, `ε`→aceita.
 
 ### `implementacoes/mtnd_subcadeia.py` — MT Não Determinística
 
-Implementa a classe `NDTM` que simula uma MTND com aceitação por estado `qacc`.
+Classe `NDTM`, aceitação por estado `qacc`, simulação por **BFS sobre a árvore de
+configurações** `(estado, fita, posição da cabeça)`.
 
-| Componente | Descrição |
+Formalização: `MTND = (Q, Σ, Γ, δ, q0, B, qacc, qrej)`
+
+| Componente | Valor |
 |---|---|
-| `states` | Conjunto de 10 estados (`q0` … `q9`) |
-| `sigma` | Alfabeto de entrada: `{a, b}` |
-| `gamma` | Alfabeto da fita: `{a, b, B}` |
-| `blank` | Símbolo branco `B` |
-| `delta` | Dicionário de transições: `(estado, símbolo) → {(novo_estado, símbolo_escrito, direção)}` |
-| `q0` | Estado inicial |
-| `qacc` | Estado de aceitação (`q7`) |
-| `qrej` | Estado de rejeição (`q8`) |
+| `Q` | `{q0, …, q8}` (9 estados) |
+| `Σ` | `{a, b}` |
+| `Γ` | `{a, b, X, Y, Z, B}` |
+| `B` | símbolo branco |
+| `q0` | estado inicial |
+| `qacc` | `q7` (aceitação) |
+| `qrej` | `q8` (rejeição) |
 
-**Métodos principais:**
+**Papel de cada estado:**
 
-- **`__init__()`** — Define os conjuntos formais e o dicionário `delta`. As transições seguem uma estratégia de varredura com não determinismo: `q0` ramifica em continuar varrendo ou iniciar match ao ler `'a'`; `q1` espera `'b'` para formar `'ab'`; `q2` espera `'a'` para completar `'aba'`; `q3` confirma o padrão e varre até `B`; `q4` faz varredura pós-match; `q5`, `q6`, `q9` são estados auxiliares.
+| Estado | Papel |
+|---|---|
+| `q0` | varredura inicial; ao ler `a`, ramifica (continuar OU marcar início) |
+| `q1` | marcou 1º `a` (como `X`); espera `b` |
+| `q2` | casou `ab` (marcado `X Y`); espera `a` |
+| `q3` | casou `aba` (marcado `X Y Z`); varre até o fim da fita |
+| `q4` | retorno: varre à esquerda até o branco inicial |
+| `q5` | reposiciona-se sobre o primeiro símbolo |
+| `q6` | confirmação: procura o marcador `Z`; ao achá-lo, aceita |
+| `q7` | **aceitação** (qacc) |
+| `q8` | **rejeição** (qrej) |
 
-- **`get_transitions(state, symbol)`** — Consulta `delta` e retorna um **conjunto** (set) de transições para o par `(estado, símbolo)`. O retorno como `set` é essencial para representar o não determinismo.
-
-- **`run(entrada)`** — Executa a simulação via **BFS sobre configurações da MTND**. Cada configuração é `(estado, fita_como_tupla, posição_cabeça, caminho, nível)`. A função:
-  1. Constrói a fita inicial (`entrada + [B]`).
-  2. Enfileira `(q0, tuple(fita), 0, [], 0)`.
-  3. Desenfileira, verifica aceitação (`estado == qacc`) ou rejeição (`estado == qrej`).
-  4. Para cada transição, clona a fita, escreve o símbolo, move a cabeça (R/L), expande a fita com `B` se necessário e enfileira.
-  5. Se encontrar `qacc`, imprime o caminho aceitante e retorna `True`; senão, retorna `False`.
-
-- **Bloco `if __name__ == '__main__':`** — Executa 6 casos de teste obrigatórios com `assert`: `('aba', True)`, `('abaab', True)`, `('baaba', True)`, `('bbb', False)`, `('aab', False)`, `('ab', False)`.
+**Testes (`assert`):** `aba`→aceita, `abaab`→aceita, `baaba`→aceita, `bbb`→rejeita,
+`aab`→rejeita, `ab`→rejeita.
 
 ---
 
 ## Como executar
 
-Requer **Python 3.10+** (sem bibliotecas externas).
+Requer **Python 3.7+** (sem bibliotecas externas). Os scripts já configuram a
+saída para UTF-8, então rodam corretamente também no terminal padrão do Windows.
 
 ```bash
 # Autômato de Pilha — reconhece palíndromos
@@ -117,7 +136,8 @@ python implementacoes/ap_palindromo.py
 python implementacoes/mtnd_subcadeia.py
 ```
 
-Cada script imprime o rastreamento passo a passo e verifica os 6 casos de teste via `assert`.
+Cada script imprime o rastreamento passo a passo e verifica os 6 casos de teste
+via `assert` (o programa falha se algum resultado divergir do esperado).
 
 ---
 
@@ -125,17 +145,28 @@ Cada script imprime o rastreamento passo a passo e verifica os 6 casos de teste 
 
 ```
 .
-├── README.md                              # Este arquivo
+├── README.md                          # Este arquivo (inclui declaração de uso de IA)
 ├── docs/
-│   ├── pdr.md                               # Plano de Desenvolvimento
-│   └── documentacao_av2.pdf                 # Documentação técnica completa
+│   └── documentacao_tecnica.pdf         # Documentação técnica em PDF
+├── slides/
+│   └── seminario_av2.pptx               # Deck do seminário (10 slides)
 ├── implementacoes/
-│   ├── ap_palindromo.py                     # Simulador do AP
-│   └── mtnd_subcadeia.py                    # Simulador da MTND
+│   ├── ap_palindromo.py                 # Simulador do AP
+│   └── mtnd_subcadeia.py                # Simulador da MTND
 └── testes/
-    ├── testes_ap.md                         # Casos de teste do AP com rastreamentos
-    └── testes_mtnd.md                       # Casos de teste da MTND com árvores BFS
+    ├── testes_ap.md                     # Casos de teste do AP com rastreamentos
+    └── testes_mtnd.md                   # Casos de teste da MTND com rastreamentos
 ```
+
+---
+
+## Declaração de uso de IA
+
+A equipe utilizou uma ferramenta de IA apenas como apoio pontual — para auxiliar
+na organização do texto da documentação e na revisão dos rastreamentos de
+execução. A formalização dos modelos, a lógica das transições e a implementação
+dos simuladores foram estudadas, revisadas e compreendidas por todos os
+integrantes, que são capazes de explicá-las durante a arguição.
 
 ---
 

@@ -1,189 +1,99 @@
 # Testes — MT Não Determinística (Subcadeia 'aba' sobre {a, b})
 
+Aceitação por estado `qacc` (`q7`). A máquina marca a ocorrência na fita
+(`a→X`, `b→Y`, `a→Z`), varre até o branco à direita, retorna à esquerda e
+confirma o marcador `Z` antes de aceitar. Simulação por BFS sobre a árvore de
+configurações `(estado, fita, posição da cabeça)`.
+
+Notação do rastreamento: `→(lido/escrito,direção)→`.
+
 ## Tabela de Casos de Teste
 
-| # | Entrada | Esperado | Resultado | Justificativa |
-|---|---------|----------|-----------|---------------|
-| T1 | `aba` | ACEITA | ACEITA ✓ | É exatamente 'aba' |
-| T2 | `abaab` | ACEITA | ACEITA ✓ | 'aba' no início |
-| T3 | `baaba` | ACEITA | ACEITA ✓ | 'aba' a partir da posição 2 |
-| T4 | `bbb` | REJEITA | REJEITA ✗ | Sem 'aba' |
-| T5 | `aab` | REJEITA | REJEITA ✗ | 'aa' não forma 'aba' |
-| T6 | `ab` | REJEITA | REJEITA ✗ | Cadeia curta demais |
+| #  | Entrada  | Esperado | Obtido    | Justificativa                                   |
+|----|----------|----------|-----------|-------------------------------------------------|
+| T1 | `aba`    | ACEITA   | ACEITA ✓  | `aba` na posição 0 (caso mínimo)                |
+| T2 | `abaab`  | ACEITA   | ACEITA ✓  | `aba` no início, com sufixo                     |
+| T3 | `baaba`  | ACEITA   | ACEITA ✓  | `aba` no interior (posições 2–4); exige varredura |
+| T4 | `bbb`    | REJEITA  | REJEITA ✗ | Sem nenhum `a`                                  |
+| T5 | `aab`    | REJEITA  | REJEITA ✗ | Contém `aab`, não `aba` (fronteira)             |
+| T6 | `ab`     | REJEITA  | REJEITA ✗ | Curta demais para conter `aba` (fronteira)      |
+
+Os seis casos cobrem aceitos, rejeitados e fronteiras (`aab` quase casa; `ab` é
+curta demais), atendendo ao mínimo de três entradas exigido pela lauda. Todos
+são verificados por `assert` em `implementacoes/mtnd_subcadeia.py`.
 
 ---
 
-## Árvore BFS por Caso
+## Rastreamento do ramo aceitante
 
 ### T1 — `aba` (ACEITA)
 
 ```
-Entrada: "aba"
-
-BFS — Árvore de configurações:
-
-[Nível 0] Config: (q0, ['a','b','a'], pos=0)
-  ├─ Transição: (q0,a) → (q0,a,R)  [continua varrendo]
-  └─ Transição: (q0,a) → (q1,a,R)  [inicia match 'aba']
-       └─ [Nível 1] Config: (q1, fita, pos=1)
-            ├─ Transição: (q1,b) → (q2,b,R)
-            │    └─ [Nível 2] Config: (q2, fita, pos=2)
-            │         └─ Transição: (q2,a) → (q3,a,R)
-            │              └─ [Nível 3] Config: (q3, fita, pos=3)
-            │                   └─ Transição: (q3,B) → (q7,B,R)
-            │                        └─ ACEITA
-            └─ ... (outros ramos morrem)
-
-[Ramo aceitante encontrado!]
-  q0 →(a)→ q1 →(b)→ q2 →(a)→ q3 →(B)→ q7
-
-RESULTADO: ACEITA ✓  (subcadeia 'aba' encontrada)
+q0 →(a/X,R)→ q1 →(b/Y,R)→ q2 →(a/Z,R)→ q3 →(B/B,L)→ q4
+   →(Z/Z,L)→ q4 →(Y/Y,L)→ q4 →(X/X,L)→ q4 →(B/B,R)→ q5
+   →(X/X,R)→ q6 →(Y/Y,R)→ q6 →(Z/Z,R)→ q7   → ACEITA ✓
 ```
 
-**Explicação:** O ramo de casamento encontra 'aba' exatamente na entrada. O ramo de varredura morre ao tentar avançar além do fim.
-
----
+Fita evolui de `a b a` para `X Y Z`: marca o padrão (`q0→q1→q2→q3`), varre até o
+branco, retorna à esquerda (`q4`), reposiciona (`q5`) e confirma o marcador `Z` (`q6→q7`).
 
 ### T2 — `abaab` (ACEITA)
 
 ```
-Entrada: "abaab"
-
-BFS — Árvore de configurações:
-
-[Nível 0] Config: (q0, ['a','b','a','a','b'], pos=0)
-  ├─ Transição: (q0,a) → (q0,a,R)  [continua]
-  └─ Transição: (q0,a) → (q1,a,R)  [inicia match]
-       └─ [Nível 1] Config: (q1, fita, pos=1)
-            └─ Transição: (q1,b) → (q2,b,R)
-                 └─ [Nível 2] Config: (q2, fita, pos=2)
-                      └─ Transição: (q2,a) → (q3,a,R)
-                           └─ [Nível 3] Config: (q3, fita, pos=3)
-                                ├─ Transição: (q3,a) → (q4,a,R)
-                                │    └─ [Nível 4] Config: (q4, fita, pos=4)
-                                │         └─ Transição: (q4,b) → (q4,b,R)
-                                │              └─ [Nível 5] Config: (q4, fita, pos=5)
-                                │                   └─ Transição: (q4,B) → (q7,B,R)
-                                │                        └─ ACEITA
-                                └─ Transição: (q3,a) → (q9,a,R)
-                                     └─ ... (também aceita)
-
-[Ramo aceitante encontrado!]
-  q0 →(a)→ q1 →(b)→ q2 →(a)→ q3 →(a)→ q9 →(b)→ q4 →(B)→ q7
-
-RESULTADO: ACEITA ✓  (subcadeia 'aba' encontrada)
+q0 →(a/X,R)→ q1 →(b/Y,R)→ q2 →(a/Z,R)→ q3 →(a/a,R)→ q3 →(b/b,R)→ q3 →(B/B,L)→ q4
+   →(b/b,L)→ q4 →(a/a,L)→ q4 →(Z/Z,L)→ q4 →(Y/Y,L)→ q4 →(X/X,L)→ q4 →(B/B,R)→ q5
+   →(X/X,R)→ q6 →(Y/Y,R)→ q6 →(Z/Z,R)→ q7   → ACEITA ✓
 ```
 
-**Explicação:** 'aba' é encontrada nas três primeiras posições. Após q3, a MTND varre o restante da fita até o branco e aceita.
-
----
+O padrão é marcado no prefixo `aba`; `q3` varre o sufixo `ab` restante antes do retorno.
 
 ### T3 — `baaba` (ACEITA)
 
 ```
-Entrada: "baaba"
-
-BFS — Árvore de configurações:
-
-[Nível 0] Config: (q0, ['b','a','a','b','a'], pos=0)
-  └─ Transição: (q0,b) → (q0,b,R)  [só avança]
-       └─ [Nível 1] Config: (q0, fita, pos=1)
-            ├─ Transição: (q0,a) → (q0,a,R)  [continua varrendo]
-            └─ Transição: (q0,a) → (q1,a,R)  [inicia match]
-                 └─ [Nível 2] Config: (q1, fita, pos=2)
-                      ├─ Transição: (q1,a) → (q0,a,R)  [falha, recomeça]
-                      └─ Transição: (q1,a) → (q1,a,R)  [tenta match 'a' novamente]
-                           └─ [Nível 3] Config: (q1, fita, pos=3)
-                                └─ Transição: (q1,b) → (q2,b,R)
-                                     └─ [Nível 4] Config: (q2, fita, pos=4)
-                                          └─ Transição: (q2,a) → (q3,a,R)
-                                               └─ [Nível 5] Config: (q3, fita, pos=5)
-                                                    └─ Transição: (q3,B) → (q7,B,R)
-                                                         └─ ACEITA
-
-[Ramo aceitante encontrado!]
-  q0 →(b)→ q0 →(a)→ q1 →(a)→ q1 →(b)→ q2 →(a)→ q3 →(B)→ q7
-
-RESULTADO: ACEITA ✓  (subcadeia 'aba' encontrada)
+q0 →(b/b,R)→ q0 →(a/a,R)→ q0 →(a/X,R)→ q1 →(b/Y,R)→ q2 →(a/Z,R)→ q3 →(B/B,L)→ q4
+   →(Z/Z,L)→ q4 →(Y/Y,L)→ q4 →(X/X,L)→ q4 →(a/a,L)→ q4 →(b/b,L)→ q4 →(B/B,R)→ q5
+   →(b/b,R)→ q6 →(a/a,R)→ q6 →(X/X,R)→ q6 →(Y/Y,R)→ q6 →(Z/Z,R)→ q7   → ACEITA ✓
 ```
 
-**Explicação:** A subcadeia 'aba' começa na posição 2 (índice 1). O não determinismo tenta casar em 'a' (pos 1), falha, recomeça em 'a' (pos 2), e finalmente encontra 'aba'.
-
----
+Caso não trivial: `q0` varre o prefixo `ba`, e o **não determinismo** escolhe iniciar
+a marcação exatamente no `a` da posição 2 (descartando o `a` da posição 1, cujo ramo
+falharia em `q1` por ler `a` em vez de `b`).
 
 ### T4 — `bbb` (REJEITA)
 
+`q0` não encontra nenhum `a` para iniciar a marcação e atinge o branco → `q8` (qrej).
+Único ramo possível, rejeita.
+
 ```
-Entrada: "bbb"
-
-BFS — Árvore de configurações:
-
-[Nível 0] Config: (q0, ['b','b','b'], pos=0)
-  └─ Transição: (q0,b) → (q0,b,R)
-       └─ [Nível 1] Config: (q0, fita, pos=1)
-            └─ Transição: (q0,b) → (q0,b,R)
-                 └─ [Nível 2] Config: (q0, fita, pos=2)
-                      └─ Transição: (q0,b) → (q0,b,R)
-                           └─ [Nível 3] Config: (q0, fita, pos=3)
-                                └─ Transição: (q0,B) → (q8,B,R)
-                                     └─ REJEITA
-
-Nenhum ramo aceitante encontrado.
-
-RESULTADO: REJEITA ✗  (subcadeia 'aba' não encontrada)
+RESULTADO: REJEITA ✗
 ```
-
-**Explicação:** Como a entrada só contém `'b'`, nunca ocorre o não determinismo em `'a'` que inicia o casamento de 'aba'. A máquina varre até o fim e rejeita.
-
----
 
 ### T5 — `aab` (REJEITA)
 
+Todo ramo que marca um `a` falha: marcando a posição 0, `q1` lê `a` (esperava `b`) → `q8`;
+marcando a posição 1, `q1` lê `b` → `q2`, mas `q2` lê o branco (esperava `a`) → `q8`.
+Nenhum ramo confirma o padrão.
+
 ```
-Entrada: "aab"
-
-BFS — Árvore de configurações:
-
-[Nível 0] Config: (q0, ['a','a','b'], pos=0)
-  ├─ Transição: (q0,a) → (q0,a,R)  [continua]
-  └─ Transição: (q0,a) → (q1,a,R)  [inicia match]
-       └─ [Nível 1] Config: (q1, fita, pos=1)
-            ├─ Transição: (q1,a) → (q0,a,R)  [falha, recomeça]
-            └─ Transição: (q1,a) → (q1,a,R)  [tenta match 'a']
-                 └─ [Nível 2] Config: (q1, fita, pos=2)
-                      └─ Transição: (q1,b) → (q2,b,R)
-                           └─ [Nível 3] Config: (q2, fita, pos=3)
-                                └─ Transição: (q2,B) → (q8,B,R)
-                                     └─ REJEITA
-
-Nenhum ramo aceitante encontrado.
-
-RESULTADO: REJEITA ✗  (subcadeia 'aba' não encontrada)
+RESULTADO: REJEITA ✗
 ```
-
-**Explicação:** O casamento falha porque após 'aab', o terceiro símbolo é 'b' mas o esperado após 'ab' em 'aba' é 'a'. O ramo de varredura também morre no fim da fita.
-
----
 
 ### T6 — `ab` (REJEITA)
 
+Marcando a posição 0: `q1` lê `b` → `q2`; `q2` lê o branco → `q8`. Entrada curta
+demais para completar `aba`. Rejeita.
+
 ```
-Entrada: "ab"
-
-BFS — Árvore de configurações:
-
-[Nível 0] Config: (q0, ['a','b'], pos=0)
-  ├─ Transição: (q0,a) → (q0,a,R)  [continua]
-  └─ Transição: (q0,a) → (q1,a,R)  [inicia match]
-       └─ [Nível 1] Config: (q1, fita, pos=1)
-            └─ Transição: (q1,b) → (q2,b,R)
-                 └─ [Nível 2] Config: (q2, fita, pos=2)
-                      └─ Transição: (q2,B) → (q8,B,R)
-                           └─ REJEITA
-
-Nenhum ramo aceitante encontrado.
-
-RESULTADO: REJEITA ✗  (subcadeia 'aba' não encontrada)
+RESULTADO: REJEITA ✗
 ```
 
-**Explicação:** A string é curta demais para conter 'aba'. Após iniciar o casamento em 'a' e ler 'b', a fita acaba antes de encontrar o último 'a'.
+---
+
+## Como reproduzir
+
+```bash
+python implementacoes/mtnd_subcadeia.py
+```
+
+O script imprime o ramo aceitante (ou a constatação de rejeição) de cada caso e
+valida os 6 resultados via `assert`. Saída em UTF-8 garantida também no Windows.
